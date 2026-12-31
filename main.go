@@ -283,7 +283,7 @@ func (m model) handleConfirm(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.confirm == confirmNuke {
 			targets := m.nukePl.targets
 			sent := cleanupTermAll(targets)
-			m.setStatus(fmt.Sprintf("nuke: SIGTERM → %d/%d claude/anthropic proc(s), ~%.0fMB",
+			m.setStatus(fmt.Sprintf("nuke: SIGTERM → %d/%d coding-agent proc(s), ~%.0fMB",
 				sent, len(targets), m.nukePl.totalMB))
 			m.confirm = confirmNone
 			return m, cleanupEscalateCmd(targets)
@@ -436,11 +436,11 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.confirmTargets = rowTargets(v)
 		}
 	case "C":
-		pl := planClaudeCleanup(m.procs, m.ancestors)
+		pl := planAgentCleanup(m.procs, m.ancestors)
 		if len(pl.targets) == 0 {
-			msg := "claude-cleanup: nothing to reap"
+			msg := "agent-cleanup: nothing to reap"
 			if pl.keptTTY > 0 {
-				msg += fmt.Sprintf(" (kept %d live pty-host)", pl.keptTTY)
+				msg += fmt.Sprintf(" (kept %d terminal-attached)", pl.keptTTY)
 			}
 			m.setStatus(msg)
 			return m, nil
@@ -449,7 +449,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.confirmTargets = nil
 		m.confirm = confirmCleanup
 	case "X":
-		pl := planClaudeNuke(m.procs, int32(os.Getpid()), m.ancestors)
+		pl := planAgentNuke(m.procs, int32(os.Getpid()), m.ancestors)
 		if len(pl.targets) == 0 {
 			m.setStatus(fmt.Sprintf("nuke: nothing to kill (kept %d self/ancestor)", pl.keptSelf))
 			return m, nil

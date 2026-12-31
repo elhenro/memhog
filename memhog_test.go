@@ -15,7 +15,7 @@ func testModel() model {
 		procs: []procRow{
 			{pid: 1, name: "chrome", category: "Browser", memMB: 800, rawName: "chrome"},
 			{pid: 2, name: "chrome helper", category: "Browser", memMB: 300, rawName: "chrome"},
-			{pid: 3, name: "claude", category: "AI · Agent", memMB: 500, rawName: "claude"},
+			{pid: 3, name: "opencode", category: "AI · Agent", memMB: 500, rawName: "opencode"},
 			{pid: 4, name: "syscored", category: "Other", memMB: 50, rawName: "syscored"},
 		},
 		ancestors: map[int32]bool{1: true},
@@ -58,7 +58,7 @@ func TestCursorClampedAfterFilterNarrows(t *testing.T) {
 
 func TestCursorRestoredByPidAfterSort(t *testing.T) {
 	m := testModel()
-	m.cursor = 2 // claude, pid 3
+	m.cursor = 2 // opencode, pid 3
 	m.applySort()
 	m.restoreCursor(3)
 	if p, ok := procAtCursor(m.filtered(), m.cursor); !ok || p.pid != 3 {
@@ -207,21 +207,21 @@ func TestTruncRightUsesDisplayWidth(t *testing.T) {
 	}
 }
 
-func TestNukeSparesEditorsMentioningClaudePaths(t *testing.T) {
+func TestNukeSparesEditorsMentioningAgentPaths(t *testing.T) {
 	vim := procRow{pid: 1, name: "vim", exe: "/usr/bin/vim",
-		cmdline: "vim /Users/me/.claude/settings.json"}
-	if isAnthropicOwned(vim) {
-		t.Fatal("editor editing a claude path would be nuked")
+		cmdline: "vim /Users/me/.local/share/opencode/config.json"}
+	if isAgentOwned(vim) {
+		t.Fatal("editor editing an agent path would be nuked")
 	}
 	mcp := procRow{pid: 2, name: "node", exe: "/usr/local/bin/node",
-		cmdline: "node /Users/me/.claude/mcp/server.js"}
-	if !isAnthropicOwned(mcp) {
-		t.Fatal("claude MCP helper no longer detected")
+		cmdline: "node /Users/me/.npm-global/lib/node_modules/@sst/opencode/bin/helper.js"}
+	if !isAgentOwned(mcp) {
+		t.Fatal("agent helper running behind node no longer detected")
 	}
-	claude := procRow{pid: 3, name: "claude", exe: "/Users/me/.local/bin/claude",
-		cmdline: "claude daemon run"}
-	if !isAnthropicOwned(claude) {
-		t.Fatal("claude daemon not detected")
+	agent := procRow{pid: 3, name: "opencode", exe: "/Users/me/.local/bin/opencode",
+		cmdline: "opencode daemon run"}
+	if !isAgentOwned(agent) {
+		t.Fatal("agent daemon not detected")
 	}
 }
 
@@ -260,10 +260,10 @@ func TestTTYDetectionFailureKeepsPtyHosts(t *testing.T) {
 	defer func() { lookPath = old }()
 
 	procs := []procRow{{
-		pid: 4242, name: "claude",
-		cmdline: "claude --bg-pty-host",
+		pid: 4242, name: "opencode", exe: "/usr/local/bin/opencode",
+		cmdline: "opencode --bg-pty-host",
 	}}
-	pl := planClaudeCleanup(procs, map[int32]bool{})
+	pl := planAgentCleanup(procs, map[int32]bool{})
 	if len(pl.targets) != 0 || pl.keptTTY != 1 {
 		t.Fatalf("unknown tty state must keep pty-hosts, got targets=%d kept=%d",
 			len(pl.targets), pl.keptTTY)
@@ -321,11 +321,13 @@ func TestCodingAgentDetection(t *testing.T) {
 		{"/usr/local/bin/dsh", "dsh", "dsh"},
 		{"/usr/local/bin/codex", "codex", "codex"},
 		{"", "node /Users/me/.npm/lib/node_modules/@openai/codex/bin/codex.js", "codex"},
-		{"", "node /Users/me/.local/bin/claude", "Claude Code"},
+		{"/Users/me/.local/bin/pi", "pi", "pi"},
+		{"", "node /Users/me/.npm/lib/node_modules/@mariozechner/pi-coding-agent/dist/cli.js", "pi"},
+		{"/Users/me/go/bin/bee", "bee --serve", "bee"},
 		// must not false-positive on words that merely contain the token
 		{"/usr/local/bin/docker", "docker compose up", ""},
 		{"/usr/bin/vim", "vim /Users/me/codex.md", ""},
-		{"/usr/bin/vim", "vim /Users/me/.claude/settings.json", ""},
+		{"/usr/bin/vim", "vim /Users/me/.local/share/opencode/config.json", ""},
 	}
 	for _, c := range cases {
 		got, _ := agentLabel(c.exe, c.cmd)
@@ -336,9 +338,9 @@ func TestCodingAgentDetection(t *testing.T) {
 }
 
 func TestAgentDisplayAndCategory(t *testing.T) {
-	name, ver := resolveDisplay("2.1.143", "/Users/me/.local/bin/claude", "node cli.js")
-	if name != "Claude Code · 2.1.143" || ver != "2.1.143" {
-		t.Fatalf("claude display = %q/%q", name, ver)
+	name, ver := resolveDisplay("2.1.143", "/Users/me/.local/bin/omp", "omp")
+	if name != "omp · 2.1.143" || ver != "2.1.143" {
+		t.Fatalf("agent display = %q/%q", name, ver)
 	}
 	name, _ = resolveDisplay("node", "/opt/homebrew/bin/opencode", "opencode --serve")
 	if name != "opencode" {
@@ -347,7 +349,7 @@ func TestAgentDisplayAndCategory(t *testing.T) {
 	if cat := detectCategory("node", "/opt/homebrew/bin/opencode", "opencode", "opencode"); cat != "AI · Agent" {
 		t.Fatalf("opencode category = %q", cat)
 	}
-	if cat := detectCategory("2.1.143", "/Users/me/.local/bin/claude", "node cli.js", "Claude Code · 2.1.143"); cat != "AI · Agent" {
-		t.Fatalf("claude category = %q", cat)
+	if cat := detectCategory("2.1.143", "/Users/me/.local/bin/omp", "omp", "omp · 2.1.143"); cat != "AI · Agent" {
+		t.Fatalf("agent category = %q", cat)
 	}
 }

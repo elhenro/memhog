@@ -33,7 +33,7 @@ type procRow struct {
 	cpu      float64
 	stopped  bool
 	category string
-	version  string // optional version suffix (e.g. claude code 2.1.143)
+	version  string // optional version suffix (e.g. coding agent 2.1.143)
 	createMs int64  // process start, unix ms
 	threads  int32
 	trend    int8 // -1 down, 0 flat, +1 up vs prev tick
@@ -381,35 +381,15 @@ func omlxMatch(exe, cmd string) bool {
 	return strings.Contains(l, "/omlx.app/") || strings.Contains(l, "omlx.cli")
 }
 
-// claudeCodeMatch — heuristics for the official `claude` CLI (npm
-// @anthropic-ai/claude-code). It typically execs `node cli.js`, and the
-// process title is set to the version string ("2.1.143").
-func claudeCodeMatch(exe, cmd string) bool {
-	l := strings.ToLower(exe + "\x00" + cmd)
-	switch {
-	case strings.Contains(l, "@anthropic-ai/claude-code"):
-		return true
-	case strings.Contains(l, "anthropic-ai/claude-code"):
-		return true
-	case strings.Contains(l, "claude-code/cli"):
-		return true
-	case strings.Contains(l, "/.claude/local/") && strings.Contains(l, "node"):
-		return true
-	case strings.Contains(l, "/.npm-global/") && strings.Contains(l, "claude"):
-		return true
-	case strings.Contains(l, "/bin/claude") && !strings.Contains(l, "/bin/claude-"):
-		return true
-	}
-	return false
-}
-
 // agentTools maps coding-agent binaries to display names. Tokens match only on
 // a path or word boundary, so "compose" does not look like "omp".
 var agentTools = []struct{ tok, label string }{
 	{"opencode", "opencode"},
 	{"omp", "omp"},
-	{"dsh", "dsh"},
 	{"codex", "codex"},
+	{"pi", "pi"},
+	{"bee", "bee"},
+	{"dsh", "dsh"},
 	{"aider", "aider"},
 	{"goose", "goose"},
 	{"crush", "crush"},
@@ -422,17 +402,17 @@ var agentMarkers = []struct{ marker, label string }{
 	{"opencode/bin", "opencode"},
 	{"@openai/codex", "codex"},
 	{"codex-cli", "codex"},
+	{"@mariozechner/pi", "pi"},
+	{"pi-coding-agent", "pi"},
+	{"pi-mono", "pi"},
+	{"elhenro/bee", "bee"},
+	{"bee-harness", "bee"},
 }
 
 // agentLabel returns the display name for a coding agent, if this process is
 // one. Only the executable and the program being run are inspected, so an
 // editor that merely has a file called codex.md open is not mislabelled.
-// Claude Code is matched by its install paths, never by the bare word, for the
-// same reason.
 func agentLabel(exe, cmd string) (string, bool) {
-	if claudeCodeMatch(exe, cmd) {
-		return "Claude Code", true
-	}
 	head := exe
 	if f := strings.Fields(cmd); len(f) > 0 {
 		head += "\x00" + f[0]
@@ -487,7 +467,7 @@ func isAgentProc(exe, cmd, disp string) bool {
 			return true
 		}
 	}
-	return strings.HasPrefix(disp, "Claude Code")
+	return false
 }
 
 // detectCategory groups a process into a coarse bucket for the summary band.

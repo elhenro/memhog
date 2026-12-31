@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cursor went stale after narrowing a filter (and jumped to a different process when the
   list re-sorted each tick); selection is now clamped to the row set and preserved by pid.
 - Sort indicators always showed `↓`; ascending sorts (`name`, `pid`, `time`) now show `↑`.
-- `C` claude-cleanup shelled out to `lsof` once per pty-host on the UI goroutine
+- `C` agent-cleanup shelled out to `lsof` once per pty-host on the UI goroutine
   (up to 800ms each); it is now a single batched `lsof` call.
 - A single failed refresh blanked the whole UI; the last good snapshot is kept and the
   error is reported in the status line.
@@ -28,7 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   daemons; those targets are now refused.
 - List chrome was under-reserved by a line (overflow at short terminal heights).
 - The per-pid cache trusted stale entries forever and the first SIGTERM (nuke/cleanup)
-  was sent without a start-time check, so a reused pid could keep a dead Claude helper's
+  was sent without a start-time check, so a reused pid could keep a dead agent helper's
   cached name and be signalled; cache hits now verify start time and every signal path
   checks it before sending, with an exact start-time match (the old 1s tolerance let a
   pid reused within that second pass). gopsutil's Linux boot time is cached once so
@@ -39,14 +39,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `goreleaser`'s windows/amd64 build would fail. Signals moved behind
   `signals_unix.go` / `signals_windows.go`; pause/resume and the memory guard are disabled
   on Windows and report that instead of failing silently.
-- **claude-cleanup could reap live sessions**: `lsof` exits non-zero when any requested pid
+- **agent-cleanup could reap live sessions**: `lsof` exits non-zero when any requested pid
   has already died, and the old code discarded all output on error — every pty-host then
   looked idle. It now parses partial `-F pn` output, and when detection is impossible
   (no `lsof`, timeout) it keeps pty-hosts rather than guessing.
 - The SIGKILL escalation after 1s could hit an unrelated process if a pid was reused in the
   grace window; it now verifies the process start time first.
-- `X` nuke treated editors/pagers that merely carried a `~/.claude/...` path in their
-  arguments as Anthropic-owned; such tools are now excluded.
+- `X` nuke treated editors/pagers that merely carried an agent config path in their
+  arguments as agent-owned; such tools are now excluded.
 - The per-pid cache was evicted for processes whose memory read fails (protected system
   procs), re-resolving exe/cmdline and losing their trend baseline every tick.
 - Names containing wide glyphs (CJK, emoji) were padded by rune count and could wrap the
@@ -89,15 +89,15 @@ First public release.
 
 ### Added
 - Bubble Tea TUI with mem + cpu bars, sparklines, and load average.
-- Process list with categorical grouping (Claude Code, AI · LLM, Browser, Editor, VM · Container, System, Runtime, Chat · Meet, Other).
+- Process list with categorical grouping (AI · Agent, AI · LLM, Browser, Editor, VM · Container, System, Runtime, Chat · Meet, Other).
 - Group band with one-line per-category memory totals; filter to a group with `1`–`9`.
 - Trend arrows (`▲`/`▼` ± delta MB) per process tick.
 - Live filter (`/`), cycling sort (`s`), raw-name toggle (`n`).
 - Detail pane (`d`) with pid/ppid, cpu, threads, uptime, exe, cmdline.
 - Per-process signal actions: pause (`space`/`p`), resume (`r`), term (`t`), kill (`K`).
-- Claude lifecycle helpers:
-  - `C` claude-cleanup: reap idle `--bg-spare` / `--bg-pty-host` workers, keep daemon root and TTY-attached pty-hosts.
-  - `X` claude-nuke: SIGTERM (escalating to SIGKILL after 1s) every anthropic-owned process except memhog's own ancestor chain.
+- Agent lifecycle helpers:
+  - `C` agent-cleanup: reap idle background coding-agent processes, keep daemon roots and terminal-attached sessions.
+  - `X` agent nuke: SIGTERM (escalating to SIGKILL after 1s) every recognised coding-agent process except memhog's own ancestor chain.
 - Memory guard (`L`): auto-SIGSTOP biggest non-LLM, non-critical process when free RAM < cap; cap adjustable live with `+`/`-`.
 - Adjustable tick rate (`<`/`>`).
 - Process cache to keep tick cost down (one-shot resolution of exe/cmdline/createTime, per-tick refresh of mem/cpu/status only).

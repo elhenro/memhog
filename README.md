@@ -1,8 +1,8 @@
 # memhog
 
 memhog is a memory and process viewer for the terminal. It is made for people
-who keep AI tools running all day: opencode, omp, dsh, claude-code, codex and
-other coding agents, together with Ollama, editors, browsers and containers.
+who keep AI tools running all day: opencode, codex, omp, pi, bee, dsh and other
+coding agents, together with Ollama, editors, browsers and containers.
 
 `htop` and `top` show every process as a separate line. That makes it hard to
 see the real question: *which app is using my RAM?* memhog answers that. It
@@ -13,7 +13,7 @@ you stop the big ones with one key.
 
 ## Why use it
 
-If you run opencode, omp, dsh, claude-code and codex next to an Ollama server,
+If you run opencode, codex, omp, pi, bee and dsh next to an Ollama server,
 two browsers and Docker on the same laptop, your memory problem has a shape. It
 is not one bad process. It is an app that starts 30 helper processes.
 
@@ -25,11 +25,11 @@ memhog gives you three things that `htop` does not:
   `Brave Browser Helper (Renderer)` processes become one row:
   `Brave Browser ×32 6.3GB`. Press `e` to open a group and see its processes,
   or `u` to switch back to one row per process.
-- **Help with stuck agents.** If you use Claude Code, press `C` to remove idle
-  Claude background workers. It keeps the main daemon and any worker that is
-  still connected to a terminal. Press `X` to stop everything that belongs to
-  Anthropic. It never stops the shell, terminal or Claude session that started
-  memhog.
+- **Help with stuck agents.** Press `C` to remove idle background coding-agent
+  processes across supported harnesses. It keeps daemon roots and any agent
+  process still connected to a terminal. Press `X` to stop every recognised
+  coding-agent process. It never stops the shell, terminal or parent agent
+  session that started memhog.
 - **A memory guard.** Press `L` to turn on a watchdog. When free memory drops
   below your limit, memhog pauses the biggest safe process. Pausing is not the
   same as killing: the process can continue later. Change the limit with `+`
@@ -95,8 +95,8 @@ There are no flags to learn. Press `?` inside the app to see the key list.
 | `R` | continue every paused process |
 | `t` | stop the selected row politely (SIGTERM, asks first) |
 | `K` | kill the selected row (SIGKILL, asks first) |
-| `C` | remove idle Claude background workers (asks first) |
-| `X` | stop every Claude and Anthropic process (asks first) |
+| `C` | remove idle background coding-agent processes (asks first) |
+| `X` | stop every recognised coding-agent process (asks first) |
 | `o` | jump to the first Ollama or oMLX process |
 
 ### Memory guard
@@ -116,13 +116,13 @@ There are no flags to learn. Press `?` inside the app to see the key list.
 
 ## How processes are grouped
 
-- **AI · Agent** — coding agents: opencode, omp, dsh, claude-code, codex, aider,
+- **AI · Agent** — coding agents: opencode, codex, omp, pi, bee, dsh, aider,
   goose and crush. They are found by their binary name, or by the package path
-  when they run behind node or bun. Claude Code is found through its install
-  paths (`@anthropic-ai/claude-code`, `~/.claude/local/`) and by the version
-  number it uses as a process name (for example `2.1.143`). A process that only
-  mentions an agent name in an argument stays where it belongs, so an editor
-  with `~/.claude/settings.json` open is not renamed.
+  when they run behind node or bun (for example `@sst/opencode`,
+  `@openai/codex`, `@mariozechner/pi-coding-agent`, `elhenro/bee`). Agents that
+  expose a version number as their process name (for example `2.1.143`) keep it
+  as a suffix. A process that only mentions an agent name in an argument stays
+  where it belongs, so an editor with an agent config file open is not renamed.
 - **AI · LLM** — ollama, omlx, llama-server, LM Studio, llamafile, vLLM, mlx_lm.
 - **Browser** — Chrome and its helpers, Safari, Firefox, Edge, Brave, Vivaldi,
   Arc, WebKit, Chromium.
@@ -144,10 +144,10 @@ them are welcome.
 - **The nuke key (`X`) never stops memhog's own parent processes.** At startup
   memhog walks up its parent chain (up to 20 steps) and keeps those processes
   alive. Your shell and terminal survive.
-- **Cleanup (`C`) keeps the Claude daemon** and any worker that still has a
-  terminal attached. If memhog cannot check this (for example when `lsof` is
-  missing), it keeps the worker instead of guessing. Workers that do not stop
-  after a polite request are killed after one second.
+- **Cleanup (`C`) keeps agent daemon roots** and any agent process that still
+  has a terminal attached. If memhog cannot check this (for example when `lsof`
+  is missing), it keeps the process instead of guessing. Targets that do not
+  stop after a polite request are killed after one second.
 - **The guard (`L`) never touches** `kernel_task`, `launchd`, `WindowServer`,
   `loginwindow`, `coreaudio`, `syslogd`, `configd`, `powerd`, ollama, omlx,
   coding agents, memhog itself, its parent chain, or a process that is already

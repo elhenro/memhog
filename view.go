@@ -714,8 +714,8 @@ func renderHelp() string {
 		styleDim.Render("  ctrl-d/u       half-page     ctrl-f/b  page"),
 		styleDim.Render("  K              kill (SIGKILL, confirm)"),
 		styleDim.Render("  t              term (SIGTERM, confirm)"),
-		styleDim.Render("  C              claude-cleanup: reap idle bg-spare/pty-host"),
-		styleDim.Render("  X              NUKE: kill ALL claude/anthropic procs (free RAM)"),
+		styleDim.Render("  C              agent-cleanup: reap idle background agent procs"),
+		styleDim.Render("  X              NUKE: kill ALL coding-agent procs (free RAM)"),
 		styleDim.Render("  space / p      pause (SIGSTOP)         r  resume (SIGCONT)"),
 		styleDim.Render("  u              ungroup: one row per process"),
 		styleDim.Render("  o              jump to ollama/omlx     n  toggle raw process names"),
@@ -733,7 +733,7 @@ func renderHelp() string {
 }
 
 func overlayNuke(base string, pl nukePlan, w, h int) string {
-	header := fmt.Sprintf("NUKE  ·  kill ALL claude/anthropic  ·  %d proc(s)  ~%s",
+	header := fmt.Sprintf("NUKE  ·  kill ALL coding agents  ·  %d proc(s)  ~%s",
 		len(pl.targets), fmtSize(pl.totalMB))
 	lines := []string{styleSelRow.Render(header), ""}
 	maxRows := 10
@@ -742,10 +742,7 @@ func overlayNuke(base string, pl nukePlan, w, h int) string {
 			lines = append(lines, styleDim.Render(fmt.Sprintf("  … +%d more", len(pl.targets)-maxRows)))
 			break
 		}
-		label := p.name
-		if label == "" {
-			label = p.rawName
-		}
+		label := p.displayName()
 		lines = append(lines, styleSub.Render(fmt.Sprintf("  pid %-6d  %-22s  %s  %s",
 			p.pid, truncRight(label, 22), fmtSize(p.memMB), fmtUptime(p.createMs))))
 	}
@@ -755,14 +752,14 @@ func overlayNuke(base string, pl nukePlan, w, h int) string {
 	}
 	lines = append(lines,
 		"",
-		styleDim.Render("this kills daemon + foreground claude + MCP helpers + claude.app."),
+		styleDim.Render("this stops every coding-agent process (main sessions + helpers)."),
 		styleDim.Render("y to nuke   n to cancel   (SIGKILL escalation in 1s)"))
 	box := styleConfirm.Render(lipgloss.JoinVertical(lipgloss.Left, lines...))
 	return base + "\n" + lipgloss.NewStyle().PaddingLeft(3).Render(box)
 }
 
 func overlayCleanup(base string, pl cleanupPlan, w, h int) string {
-	header := fmt.Sprintf("claude-cleanup  ·  SIGTERM %d proc(s)", len(pl.targets))
+	header := fmt.Sprintf("agent-cleanup  ·  SIGTERM %d proc(s)", len(pl.targets))
 	lines := []string{styleSelRow.Render(header), ""}
 	maxRows := 8
 	for i, p := range pl.targets {
@@ -770,8 +767,8 @@ func overlayCleanup(base string, pl cleanupPlan, w, h int) string {
 			lines = append(lines, styleDim.Render(fmt.Sprintf("  … +%d more", len(pl.targets)-maxRows)))
 			break
 		}
-		kind := "spare"
-		if isClaudePtyHost(p.cmdline) {
+		kind := "agent"
+		if isAgentPtyHost(p.cmdline) {
 			kind = "pty-host"
 		}
 		lines = append(lines, styleSub.Render(fmt.Sprintf("  %-9s  pid %-6d  %s  %s",
@@ -779,7 +776,7 @@ func overlayCleanup(base string, pl cleanupPlan, w, h int) string {
 	}
 	if pl.keptDaemon > 0 || pl.keptTTY > 0 {
 		lines = append(lines, "", styleDim.Render(fmt.Sprintf(
-			"kept: %d daemon root · %d live pty-host", pl.keptDaemon, pl.keptTTY)))
+			"kept: %d daemon root · %d terminal-attached", pl.keptDaemon, pl.keptTTY)))
 	}
 	lines = append(lines, "", styleDim.Render("y to confirm   n to cancel   (SIGKILL escalation in 1s)"))
 	box := styleConfirm.Render(lipgloss.JoinVertical(lipgloss.Left, lines...))

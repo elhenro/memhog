@@ -13,25 +13,22 @@ import (
 	"github.com/shirou/gopsutil/v3/process"
 )
 
-// claude-cleanup: reap idle/leaked `claude` bg-spare + bg-pty-host workers.
-// mirrors ~/.local/bin/claude-cleanup keep-rules:
-//   - keep `claude daemon run` (warm pool root)
-//   - keep ancestry of memhog itself (parent shell + parent claude session)
-//   - keep pty-hosts with a live tty attached (someone is using it)
+// agent-cleanup: reap idle background coding-agent processes across harnesses
+// (opencode, codex, omp, pi, bee, dsh, aider, goose, crush, …).
+// keep-rules:
+//   - keep daemon roots (`<agent> daemon run|serve|start`)
+//   - keep ancestry of memhog itself (parent shell + parent agent session)
+//   - keep agent processes with a live tty attached (someone is using them)
 
-func isClaudeBgWorker(cmd string) bool {
-	if !strings.Contains(cmd, "--bg-") {
-		return false
-	}
-	return strings.Contains(cmd, "--bg-spare") || strings.Contains(cmd, "--bg-pty-host")
+func isAgentPtyHost(cmd string) bool {
+	return strings.Contains(cmd, "pty-host")
 }
 
-func isClaudePtyHost(cmd string) bool {
-	return strings.Contains(cmd, "--bg-pty-host")
-}
-
-func isClaudeDaemonRoot(cmd string) bool {
-	return strings.Contains(cmd, "claude daemon run")
+func isAgentDaemonRoot(cmd string) bool {
+	l := strings.ToLower(cmd)
+	return strings.Contains(l, "daemon run") ||
+		strings.Contains(l, "daemon serve") ||
+		strings.Contains(l, "daemon start")
 }
 
 // buildAncestors walks parent pids starting at pid up to 20 hops.
@@ -112,45 +109,36 @@ type cleanupPlan struct {
 	keptTTY    int
 }
 
-// isAnthropicOwned: broad match for nuke mode. covers claude code (daemon +
-// bg workers + version-pinned bins), claude desktop app, claude-cli, MCP
-// helpers spawned under ~/.claude, and anything self-identifying as anthropic.
-// kept narrow enough to avoid matching e.g. user code that happens to mention
-// claude — we anchor on binary paths and well-known names.
-func isAnthropicOwned(p procRow) bool {
-	name := strings.ToLower(p.name)
-	raw := strings.ToLower(p.rawName)
-	cmd := strings.ToLower(p.cmdline)
-	exe := strings.ToLower(p.exe)
-	if name == "claude" || raw == "claude" {
-		return true
-	}
-	if strings.HasPrefix(name, "claude-") || strings.HasPrefix(raw, "claude-") {
-		return true
-	}
-	if strings.Contains(name, "anthropic") || strings.Contains(raw, "anthropic") {
-		return true
-	}
-	// an editor/pager/shell that merely has a claude path in its arguments is
-	// not anthropic-owned — nuking someone's `vim ~/.claude/settings.json`
-	// would be a nasty surprise.
-	if isPathToolExe(exe) {
+// isAgentOwned: broad match for nuke mode. covers any recognised coding-agent
+// process: direct binaries, agents running behind node/bun, helper processes
+// spawned under an agent's install path, and rows already resolved to an agent
+// label. Editors/pagers/shells that merely carry an agent path in their
+// arguments are excluded.
+func isAgentOwned(p procRow) bool {
+	// editors/pagers/shells commonly carry arbitrary file paths as arguments;
+	// never treat `vim ~/.opencode/config` as an agent process.
+	if isPathToolExe(p.exe) {
 		return false
 	}
-	for _, needle := range []string{
-		"/.local/share/claude/",
-		"/.local/bin/claude",
-		"/.claude/",
-		"claude daemon run",
-		"claude agents",
-		"anthropic",
-		"/claude.app/",
-	} {
-		if strings.Contains(cmd, needle) || strings.Contains(exe, needle) {
-			return true
+	if _, ok := agentLabel(p.exe, p.cmdline); ok {
+		return true
+	}
+	for _, t := range agentTools {
+		for _, n := range []string{p.name, p.rawName, p.displayName()} {
+			if n == t.label || strings.HasPrefix(n, t.label+" \u00b7 ") {
+				return true
+			}
 		}
 	}
 	return false
+}
+
+// displayName returns the row label used in the list.
+func (p procRow) displayName() string {
+	if p.name != "" {
+		return p.name
+	}
+	return p.rawName
 }
 
 // isPathToolExe: tools that commonly carry arbitrary file paths as arguments.
@@ -167,16 +155,16 @@ func isPathToolExe(exe string) bool {
 
 type nukePlan struct {
 	targets  []procRow
-	keptSelf int // memhog pid + ancestor chain (shell, terminal, parent claude)
+	keptSelf int // memhog pid + ancestor chain (shell, terminal, parent agent)
 	totalMB  float64
 }
 
-// planClaudeNuke: every anthropic-owned proc except ourselves + ancestors.
+// planAgentNuke: every recognised coding-agent proc except ourselves + ancestors.
 // preserving ancestors avoids killing the shell/session that launched memhog.
-func planClaudeNuke(procs []procRow, selfPid int32, ancestors map[int32]bool) nukePlan {
+func planAgentNuke(procs []procRow, selfPid int32, ancestors map[int32]bool) nukePlan {
 	pl := nukePlan{}
 	for _, p := range procs {
-		if !isAnthropicOwned(p) {
+		if !isAgentOwned(p) {
 			continue
 		}
 		if p.pid == selfPid || ancestors[p.pid] {
@@ -189,27 +177,33 @@ func planClaudeNuke(procs []procRow, selfPid int32, ancestors map[int32]bool) nu
 	return pl
 }
 
-func planClaudeCleanup(procs []procRow, ancestors map[int32]bool) cleanupPlan {
-	var ptyHosts []int32
-	for _, p := range procs {
-		if isClaudePtyHost(p.cmdline) && !ancestors[p.pid] {
-			ptyHosts = append(ptyHosts, p.pid)
-		}
-	}
-	live, ttyKnown := ttyPids(ptyHosts)
+// planAgentCleanup reaps idle background coding-agent processes: any recognised
+// agent that is not a daemon root, not in memhog's ancestor chain, and has no
+// live tty attached. One batched lsof call covers every candidate; if tty
+// detection is impossible, every candidate is kept.
+func planAgentCleanup(procs []procRow, ancestors map[int32]bool) cleanupPlan {
 	pl := cleanupPlan{}
+	var candidates []procRow
 	for _, p := range procs {
-		if isClaudeDaemonRoot(p.cmdline) {
-			pl.keptDaemon++
+		if !isAgentOwned(p) {
 			continue
 		}
-		if !isClaudeBgWorker(p.cmdline) {
+		if isAgentDaemonRoot(p.cmdline) {
+			pl.keptDaemon++
 			continue
 		}
 		if ancestors[p.pid] {
 			continue
 		}
-		if isClaudePtyHost(p.cmdline) && (!ttyKnown || live[p.pid]) {
+		candidates = append(candidates, p)
+	}
+	pids := make([]int32, len(candidates))
+	for i, p := range candidates {
+		pids[i] = p.pid
+	}
+	live, ttyKnown := ttyPids(pids)
+	for _, p := range candidates {
+		if !ttyKnown || live[p.pid] {
 			pl.keptTTY++
 			continue
 		}
