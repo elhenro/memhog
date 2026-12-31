@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -220,7 +221,7 @@ func planClaudeCleanup(procs []procRow, ancestors map[int32]bool) cleanupPlan {
 // cleanupTermAll: SIGTERM each target. KILL escalation runs as a delayed cmd.
 func cleanupTermAll(targets []procRow) {
 	for _, t := range targets {
-		_ = sendSignal(t.pid, actTerm)
+		_ = signalVerified(t, actTerm)
 	}
 }
 
@@ -233,20 +234,30 @@ func cleanupEscalateCmd(targets []procRow) tea.Cmd {
 	})
 }
 
-// stillSameProcess guards the SIGKILL escalation against pid reuse during the
-// 1s grace period: a pid that now belongs to a different process is skipped.
+// signalVerified sends act to t only if its pid still names the process the
+// row was built for. Guards every signal path (first signal, escalation,
+// single-row kill/term/stop/cont, guard) against pid reuse between the refresh
+// and the moment the signal is sent.
+func signalVerified(t procRow, act signalAction) error {
+	if !stillSameProcess(t) {
+		return errProcessChanged
+	}
+	return sendSignal(t.pid, act)
+}
+
+var errProcessChanged = errors.New("process gone or pid reused")
+
+// stillSameProcess reports whether t.pid still names the process the row was
+// built for. Start times are millisecond-exact and stable for a live process,
+// so any difference means pid reuse; unknown start times fail closed.
 func stillSameProcess(t procRow) bool {
 	p, err := process.NewProcess(t.pid)
 	if err != nil {
 		return false
 	}
 	ct, err := p.CreateTime()
-	if err != nil {
+	if err != nil || ct == 0 || t.createMs == 0 {
 		return false
 	}
-	diff := ct - t.createMs
-	if diff < 0 {
-		diff = -diff
-	}
-	return diff <= 1000
+	return ct == t.createMs
 }

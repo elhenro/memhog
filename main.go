@@ -199,10 +199,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case cleanupEscalateMsg:
 		killed := 0
 		for _, t := range msg.targets {
-			if !stillSameProcess(t) {
-				continue // already gone, or the pid was reused
-			}
-			if sendSignal(t.pid, actKill) == nil {
+			if signalVerified(t, actKill) == nil {
 				killed++
 			}
 		}
@@ -332,7 +329,7 @@ func (m model) signalAll(targets []procRow, act signalAction) (sent, refused int
 			refused++
 			continue
 		}
-		if sendSignal(p.pid, act) == nil {
+		if signalVerified(p, act) == nil {
 			sent++
 		}
 	}
@@ -495,7 +492,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if !p.stopped {
 				continue
 			}
-			if sendSignal(p.pid, actCont) == nil {
+			if signalVerified(p, actCont) == nil {
 				n++
 			}
 		}
@@ -613,7 +610,7 @@ func (m *model) runGuard() {
 	if best == nil {
 		return
 	}
-	_ = sendSignal(best.pid, actStop)
+	_ = signalVerified(*best, actStop)
 	m.setStatus(fmt.Sprintf("guard paused %s (%d) %.0fMB", best.name, best.pid, best.memMB))
 }
 

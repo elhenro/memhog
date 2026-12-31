@@ -60,10 +60,14 @@ var (
 )
 
 func getOrFillCache(p *process.Process) procCacheEntry {
+	// The pid is only a key: a cached entry is valid only while the pid still
+	// names the same process (same start time). Without this a helper's pid
+	// reused by an unrelated process keeps the old name, cmdline and category.
+	ct, ctErr := p.CreateTime()
 	procCacheMu.Lock()
 	e, ok := procCache[p.Pid]
 	procCacheMu.Unlock()
-	if ok && e.rawName != "" {
+	if ok && e.rawName != "" && ctErr == nil && ct != 0 && e.createMs == ct {
 		return e
 	}
 	raw, _ := p.Name()
@@ -72,7 +76,6 @@ func getOrFillCache(p *process.Process) procCacheEntry {
 	user, _ := p.Username()
 	disp, ver := resolveDisplay(raw, exe, cmd)
 	cat := detectCategory(raw, exe, cmd, disp)
-	ct, _ := p.CreateTime()
 	e = procCacheEntry{
 		rawName: raw, exe: exe, cmd: cmd, disp: disp,
 		ver: ver, cat: cat, createMs: ct, username: user,

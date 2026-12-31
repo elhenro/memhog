@@ -2,10 +2,12 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/shirou/gopsutil/v3/process"
 )
 
 func testModel() model {
@@ -265,6 +267,47 @@ func TestTTYDetectionFailureKeepsPtyHosts(t *testing.T) {
 	if len(pl.targets) != 0 || pl.keptTTY != 1 {
 		t.Fatalf("unknown tty state must keep pty-hosts, got targets=%d kept=%d",
 			len(pl.targets), pl.keptTTY)
+	}
+}
+
+func TestProcCacheRefillsWhenPidStartTimeChanges(t *testing.T) {
+	pid := int32(os.Getpid())
+	p, err := process.NewProcess(pid)
+	if err != nil {
+		t.Skip(err)
+	}
+	ct, err := p.CreateTime()
+	if err != nil || ct == 0 {
+		t.Skip("CreateTime unavailable")
+	}
+	procCacheMu.Lock()
+	procCache[pid] = procCacheEntry{rawName: "stale", disp: "stale", createMs: ct - 5000}
+	procCacheMu.Unlock()
+	defer func() {
+		procCacheMu.Lock()
+		delete(procCache, pid)
+		procCacheMu.Unlock()
+	}()
+	if e := getOrFillCache(p); e.disp == "stale" || e.createMs != ct {
+		t.Fatalf("stale cache entry survived pid reuse: %+v (ct=%d)", e, ct)
+	}
+}
+
+func TestSignalVerifiedSkipsReusedPid(t *testing.T) {
+	pid := int32(os.Getpid())
+	p, err := process.NewProcess(pid)
+	if err != nil {
+		t.Skip(err)
+	}
+	ct, err := p.CreateTime()
+	if err != nil || ct == 0 {
+		t.Skip("CreateTime unavailable")
+	}
+	// SIGCONT to our own process is harmless if the guard regresses, but the
+	// call must refuse because createMs does not match.
+	row := procRow{pid: pid, createMs: ct - 60000}
+	if err := signalVerified(row, actCont); err == nil {
+		t.Fatal("signalVerified sent a signal to a pid with a different start time")
 	}
 }
 
