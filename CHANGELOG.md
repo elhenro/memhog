@@ -31,7 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   was sent without a start-time check, so a reused pid could keep a dead Claude helper's
   cached name and be signalled; cache hits now verify start time and every signal path
   checks it before sending, with an exact start-time match (the old 1s tolerance let a
-  pid reused within that second pass).
+  pid reused within that second pass). gopsutil's Linux boot time is cached once so
+  `CreateTime` for a live process stays stable across reads, and cleanup/nuke status
+  lines report how many signals were actually sent.
 ### Fixed (second pass)
 - **Windows release target did not compile** (`syscall.Kill`/`SIGSTOP` are unix-only), so
   `goreleaser`'s windows/amd64 build would fail. Signals moved behind

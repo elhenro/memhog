@@ -59,6 +59,14 @@ var (
 	procCache   = map[int32]procCacheEntry{}
 )
 
+func init() {
+	// gopsutil recomputes Linux boot time as wallclock minus /proc/uptime on
+	// every CreateTime call, so the same live process can report start times
+	// that differ by up to 1s between reads. Cache boot time once so exact
+	// start-time comparisons (cache validation, pid-reuse guard) are stable.
+	process.EnableBootTimeCache(true)
+}
+
 func getOrFillCache(p *process.Process) procCacheEntry {
 	// The pid is only a key: a cached entry is valid only while the pid still
 	// names the same process (same start time). Without this a helper's pid

@@ -218,11 +218,16 @@ func planClaudeCleanup(procs []procRow, ancestors map[int32]bool) cleanupPlan {
 	return pl
 }
 
-// cleanupTermAll: SIGTERM each target. KILL escalation runs as a delayed cmd.
-func cleanupTermAll(targets []procRow) {
+// cleanupTermAll: SIGTERM each target whose pid still names the same process.
+// KILL escalation runs as a delayed cmd. Returns how many signals were sent.
+func cleanupTermAll(targets []procRow) int {
+	sent := 0
 	for _, t := range targets {
-		_ = signalVerified(t, actTerm)
+		if signalVerified(t, actTerm) == nil {
+			sent++
+		}
 	}
+	return sent
 }
 
 type cleanupEscalateMsg struct{ targets []procRow }

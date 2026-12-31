@@ -275,16 +275,16 @@ func (m model) handleConfirm(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "y", "Y", "enter":
 		if m.confirm == confirmCleanup {
 			targets := m.cleanupPl.targets
-			cleanupTermAll(targets)
-			m.setStatus(fmt.Sprintf("cleanup: SIGTERM → %d proc(s)", len(targets)))
+			sent := cleanupTermAll(targets)
+			m.setStatus(fmt.Sprintf("cleanup: SIGTERM → %d/%d proc(s)", sent, len(targets)))
 			m.confirm = confirmNone
 			return m, cleanupEscalateCmd(targets)
 		}
 		if m.confirm == confirmNuke {
 			targets := m.nukePl.targets
-			cleanupTermAll(targets)
-			m.setStatus(fmt.Sprintf("nuke: SIGTERM → %d claude/anthropic proc(s), ~%.0fMB",
-				len(targets), m.nukePl.totalMB))
+			sent := cleanupTermAll(targets)
+			m.setStatus(fmt.Sprintf("nuke: SIGTERM → %d/%d claude/anthropic proc(s), ~%.0fMB",
+				sent, len(targets), m.nukePl.totalMB))
 			m.confirm = confirmNone
 			return m, cleanupEscalateCmd(targets)
 		}
