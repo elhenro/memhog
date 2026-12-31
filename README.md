@@ -175,4 +175,4 @@ them are welcome.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MITNC-1.1 — see [LICENSE](LICENSE).
