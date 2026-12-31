@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-31
+
 ### Fixed
 - Rows rendered exactly the terminal width, so the terminal auto-wrapped and ate the last
   character of every line (5-digit pids showed as 4 digits, frames scrolled by a line).
@@ -102,5 +104,6 @@ First public release.
 - Adjustable tick rate (`<`/`>`).
 - Process cache to keep tick cost down (one-shot resolution of exe/cmdline/createTime, per-tick refresh of mem/cpu/status only).
 
-[Unreleased]: https://github.com/elhenro/memhog/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/elhenro/memhog/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/elhenro/memhog/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/elhenro/memhog/releases/tag/v0.1.0
